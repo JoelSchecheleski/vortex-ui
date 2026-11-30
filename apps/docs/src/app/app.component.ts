@@ -18,7 +18,11 @@ import {
   VortexTheme,
   VORTEX_THEMES,
   VORTEX_THEME_LABELS,
-  VxFilterState,
+  isCompoundFilter,
+  anyOfFilterExpression,
+  type VxCustomFilterOperation,
+  type VxDataFilter,
+  type VxFilterField,
   VxTabsComponent,
   VxTabPanelComponent,
   VxDrawerComponent,
@@ -94,9 +98,12 @@ import {
   diagramEdges,
   diagramNodes,
   dropDownItems,
+  arraySource,
+  emptyArraySource,
   fileItems,
   filterFields,
   funnelVizData,
+  nestedFilterBuilderValue,
   galleryItems,
   ganttTasks,
   GRID_COLUMNS,
@@ -304,8 +311,46 @@ import {
             </div>
             <div class="gallery__preview" [attr.data-demo]="selectedId()">
               @switch (selectedId()) {
+                @case ('datasource-array') {
+                  <div class="gallery__stack">
+                    <pre class="gallery__inline-code" aria-label="Exemplo VxArrayDataSource">{{ arraySourceExample }}</pre>
+                    <div class="gallery__row">
+                      <vx-button size="sm" (click)="setArrayDemoMode('ready')">Ready</vx-button>
+                      <vx-button size="sm" variant="secondary" (click)="setArrayDemoMode('empty')">
+                        Empty
+                      </vx-button>
+                      <vx-button size="sm" variant="outline" (click)="setArrayDemoMode('loading')">
+                        Loading
+                      </vx-button>
+                      <vx-button size="sm" variant="ghost" (click)="runArrayLoadSample()">
+                        load() sample
+                      </vx-button>
+                    </div>
+                    <p class="gallery__hint">{{ arrayDemoHint() }}</p>
+                    @if (arrayDemoMode() === 'loading') {
+                      <p class="gallery__hint">Carregando janela local…</p>
+                    } @else {
+                      <vx-data-grid
+                        [columns]="columns"
+                        [dataSource]="activeArraySource()"
+                        [rowHeight]="36"
+                        [virtualScroll]="false"
+                      />
+                    }
+                  </div>
+                }
                 @case ('grid-overview') {
                   <vx-data-grid [columns]="columns" [data]="rows" [rowHeight]="36" />
+                }
+                @case ('grid-filter-panel') {
+                  <vx-data-grid
+                    [columns]="columns"
+                    [data]="rows"
+                    [filterPanelVisible]="true"
+                    [filterFields]="filterFields"
+                    [rowHeight]="36"
+                    [virtualScroll]="false"
+                  />
                 }
                 @case ('grid-remote') {
                   <vx-data-grid
@@ -350,8 +395,35 @@ import {
                 }
                 @case ('filter-builder') {
                   <div class="gallery__stack">
-                    <vx-filter-builder [fields]="filterFields" (applyFilter)="onFilterApply($event)" />
-                    <vx-data-grid #grid [columns]="columns" [data]="rows" [rowHeight]="36" />
+                    <vx-filter-builder
+                      [fields]="filterFields"
+                      (applyFilter)="onFilterApply($event)"
+                    />
+                    <vx-data-grid #grid [columns]="columns" [data]="rows" [rowHeight]="36" [virtualScroll]="false" />
+                  </div>
+                }
+                @case ('filter-builder-nested') {
+                  <div class="gallery__stack">
+                    <vx-filter-builder
+                      [fields]="filterFields"
+                      [value]="nestedFilterValue()"
+                      (valueChange)="nestedFilterValue.set($event)"
+                      (applyFilter)="onFilterApply($event)"
+                    />
+                    <vx-data-grid #grid [columns]="columns" [data]="rows" [rowHeight]="36" [virtualScroll]="false" />
+                  </div>
+                }
+                @case ('filter-builder-customization') {
+                  <div class="gallery__stack">
+                    <vx-filter-builder
+                      [fields]="customFilterFields"
+                      [customOperations]="customFilterOps"
+                      [groupOperations]="['and', 'or']"
+                      [maxGroupLevel]="1"
+                      (applyFilter)="onCustomFilterApply($event)"
+                    />
+                    <pre class="gallery__inline-code" aria-label="Expressão DataSource">{{ customFilterExpr() }}</pre>
+                    <vx-data-grid #grid [columns]="columns" [data]="rows" [rowHeight]="36" [virtualScroll]="false" />
                   </div>
                 }
                 @case ('button') {
@@ -926,12 +998,30 @@ import {
       .gallery__preview[data-demo='drawer'],
       .gallery__preview[data-demo='splitter'],
       .gallery__preview[data-demo='filter-builder'],
+      .gallery__preview[data-demo='filter-builder-nested'],
+      .gallery__preview[data-demo='filter-builder-customization'],
+      .gallery__preview[data-demo='datasource-array'],
       .gallery__preview[data-demo='pivot-grid'],
       .gallery__preview[data-demo='chat'] {
         display: flex;
         flex-direction: column;
         height: calc(100vh - 180px);
         min-height: 480px;
+      }
+
+      .gallery__inline-code {
+        margin: 0;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--vx-color-border);
+        border-radius: var(--vx-radius-md);
+        background: var(--vx-color-bg-subtle);
+        color: var(--vx-color-text);
+        font-family: var(--vx-font-mono, ui-monospace, monospace);
+        font-size: 0.78rem;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+        flex-shrink: 0;
       }
 
       .gallery__chat {
@@ -988,6 +1078,13 @@ import {
 
       .gallery__stack {
         gap: 1rem;
+      }
+
+      .gallery__hint {
+        margin: 0;
+        font-size: 0.85rem;
+        color: var(--vx-color-text-secondary, #c8c6c4);
+        line-height: 1.45;
       }
 
       .gallery__row {
@@ -1108,13 +1205,66 @@ export class AppComponent {
   readonly codeTab = signal<'html' | 'ts'>('html');
   readonly navOpen = signal(false);
   readonly openCategories = signal<Set<string>>(new Set(['ai', 'grids']));
-  readonly openComponents = signal<Set<string>>(new Set(['data-grid']));
+  readonly openComponents = signal<Set<string>>(
+    new Set(['foundation', 'data-grid', 'filter-builder'])
+  );
 
   readonly columns = GRID_COLUMNS;
   readonly rows = demoRows;
   readonly remoteSource = remoteSource;
+  readonly arraySource = arraySource;
+  readonly emptyArraySource = emptyArraySource;
+  readonly arraySourceExample = `import { VxArrayDataSource } from 'vortex-ui/grid';
+
+readonly arraySource = new VxArrayDataSource(rows, { keyExpr: 'id' });
+
+// grid: [dataSource]="arraySource"
+// load({ skip, take, sort, filter, group }) → { data, totalCount }`;
+  readonly arrayDemoMode = signal<'ready' | 'empty' | 'loading'>('ready');
+  readonly arrayLoadSample = signal<string>('');
+  readonly activeArraySource = computed(() =>
+    this.arrayDemoMode() === 'empty' ? this.emptyArraySource : this.arraySource
+  );
+  readonly arrayDemoHint = computed(() => {
+    const mode = this.arrayDemoMode();
+    if (mode === 'empty') return 'DataSource vazio — totalCount 0.';
+    if (mode === 'loading') return 'Simulando loading (sem bind no grid).';
+    const sample = this.arrayLoadSample();
+    return sample || 'VxArrayDataSource com keyExpr: id — use load() sample para ver sort/filter.';
+  });
   readonly listItems = listItems;
   readonly filterFields = filterFields;
+  readonly customFilterFields: VxFilterField[] = [
+    {
+      field: 'product',
+      label: 'Produto',
+      filterOperations: ['equals', 'anyof', 'contains'],
+    },
+    {
+      field: 'region',
+      label: 'Região',
+      filterOperations: ['equals', 'anyof', 'startsWith'],
+    },
+    {
+      field: 'sector',
+      label: 'Setor',
+      filterOperations: ['equals', 'contains'],
+    },
+    {
+      field: 'saleAmount',
+      label: 'Valor',
+      filterOperations: ['equals', 'gt', 'lt'],
+    },
+  ];
+  readonly customFilterOps: VxCustomFilterOperation[] = [
+    {
+      name: 'anyof',
+      caption: 'qualquer de',
+      calculateFilterExpression: anyOfFilterExpression,
+    },
+  ];
+  readonly customFilterExpr = signal('null // aplique um filtro para ver a expressão DataSource');
+  readonly nestedFilterValue = signal(structuredClone(nestedFilterBuilderValue));
   readonly treeListItems = treeListItems;
   readonly treeListColumns = treeListColumns;
   readonly cardItems = cardItems;
@@ -1220,6 +1370,7 @@ export class AppComponent {
 
   selectDemo(id: string): void {
     this.selectedId.set(id);
+    this.codeOpen.set(true);
     this.navOpen.set(false);
     const found = findDemo(id);
     if (found) {
@@ -1274,9 +1425,46 @@ export class AppComponent {
     this.toast.info(`Editado ${e.field} → ${e.value}`);
   }
 
-  onFilterApply(filter: VxFilterState | null): void {
+  setArrayDemoMode(mode: 'ready' | 'empty' | 'loading'): void {
+    this.arrayDemoMode.set(mode);
+    if (mode !== 'ready') this.arrayLoadSample.set('');
+  }
+
+  runArrayLoadSample(): void {
+    this.arrayDemoMode.set('ready');
+    const result = this.arraySource.load({
+      skip: 0,
+      take: 5,
+      sort: { field: 'saleAmount', direction: 'desc' },
+      filter: { field: 'region', value: 'Europa', operator: 'equals' },
+    });
+    const rows = result.data
+      .map((r) => `#${r.id} ${r.product} ${r.region}`)
+      .join(' · ');
+    this.arrayLoadSample.set(
+      `load(filter=Europa, sort=saleAmount desc, take=5) → totalCount=${result.totalCount}; ${rows}`
+    );
+    this.toast.success(`Array load: ${result.totalCount} linhas filtradas`);
+  }
+
+  onFilterApply(filter: VxDataFilter | null): void {
     this.grid()?.setFilter(filter);
-    this.toast.info(filter ? `Filtro: ${filter.field} = ${filter.value}` : 'Filtro limpo');
+    if (!filter) {
+      this.toast.info('Filtro limpo');
+      return;
+    }
+    if (isCompoundFilter(filter)) {
+      this.toast.info(`Filtro: ${filter.logic.toUpperCase()} (${filter.filters.length})`);
+      return;
+    }
+    this.toast.info(`Filtro: ${filter.field} ${filter.operator ?? 'contains'} ${filter.value}`);
+  }
+
+  onCustomFilterApply(filter: VxDataFilter | null): void {
+    this.customFilterExpr.set(
+      filter ? JSON.stringify(filter, null, 2) : 'null // filtro limpo'
+    );
+    this.onFilterApply(filter);
   }
 
   onChatSend(text: string): void {
