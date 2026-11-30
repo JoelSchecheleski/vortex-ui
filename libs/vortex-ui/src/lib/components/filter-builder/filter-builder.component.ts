@@ -12,11 +12,14 @@ import {
   isCompoundFilter,
 } from '../data-grid/data-source';
 import {
+  anyOfFilterExpression,
   createCondition,
   createNestedGroup,
   emptyFilterBuilderValue,
   normalizeFilterBuilderValue,
+  operatorsForField,
   toDataFilter,
+  type VxCustomFilterOperation,
   type VxFilterBuilderValue,
   type VxFilterCondition,
   type VxFilterField,
@@ -26,6 +29,7 @@ import {
 } from './filter-builder.model';
 
 export type {
+  VxCustomFilterOperation,
   VxFilterBuilderValue,
   VxFilterCondition,
   VxFilterField,
@@ -35,13 +39,15 @@ export type {
 } from './filter-builder.model';
 
 export {
+  anyOfFilterExpression,
   createCondition,
   createNestedGroup,
   emptyFilterBuilderValue,
+  operatorsForField,
   toDataFilter,
 } from './filter-builder.model';
 
-const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
+const BUILTIN_OPERATOR_LABELS: Record<VxFilterOperator, string> = {
   contains: 'contém',
   equals: 'igual a',
   startsWith: 'começa com',
@@ -58,30 +64,26 @@ const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
     <div class="vx-fb" [attr.aria-label]="ariaLabel()">
       <header class="vx-fb__header">
         <div class="vx-fb__logic" role="group" aria-label="Lógica">
-          <button
-            type="button"
-            class="vx-fb__chip"
-            [class.vx-fb__chip--active]="view().logic === 'and'"
-            (click)="setLogic('and')"
-          >
-            E
-          </button>
-          <button
-            type="button"
-            class="vx-fb__chip"
-            [class.vx-fb__chip--active]="view().logic === 'or'"
-            (click)="setLogic('or')"
-          >
-            OU
-          </button>
+          @for (op of allowedGroupOperations(); track op) {
+            <button
+              type="button"
+              class="vx-fb__chip"
+              [class.vx-fb__chip--active]="view().logic === op"
+              (click)="setLogic(op)"
+            >
+              {{ op === 'and' ? 'E' : 'OU' }}
+            </button>
+          }
         </div>
         <div class="vx-fb__header-actions">
           <button type="button" class="vx-fb__add" (click)="addCondition()">
             + Condição
           </button>
-          <button type="button" class="vx-fb__add" (click)="addGroup()">
-            + Grupo
-          </button>
+          @if (canAddGroup()) {
+            <button type="button" class="vx-fb__add" (click)="addGroup()">
+              + Grupo
+            </button>
+          }
         </div>
       </header>
 
@@ -107,7 +109,7 @@ const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
               (ngModelChange)="patch(c.id, { operator: $event })"
               aria-label="Operador"
             >
-              @for (op of operators; track op) {
+              @for (op of operatorsFor(c.field); track op) {
                 <option [value]="op">{{ operatorLabel(op) }}</option>
               }
             </select>
@@ -116,7 +118,7 @@ const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
               type="text"
               [ngModel]="c.value"
               (ngModelChange)="patch(c.id, { value: $event })"
-              placeholder="Valor"
+              [placeholder]="valuePlaceholder(c.operator)"
               aria-label="Valor"
             />
             <button
@@ -137,22 +139,16 @@ const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
           <div class="vx-fb__group" [attr.aria-label]="'Grupo ' + (gi + 1)">
             <div class="vx-fb__group-header">
               <div class="vx-fb__logic" role="group" aria-label="Lógica do grupo">
-                <button
-                  type="button"
-                  class="vx-fb__chip"
-                  [class.vx-fb__chip--active]="g.logic === 'and'"
-                  (click)="setGroupLogic(g.id, 'and')"
-                >
-                  E
-                </button>
-                <button
-                  type="button"
-                  class="vx-fb__chip"
-                  [class.vx-fb__chip--active]="g.logic === 'or'"
-                  (click)="setGroupLogic(g.id, 'or')"
-                >
-                  OU
-                </button>
+                @for (op of allowedGroupOperations(); track op) {
+                  <button
+                    type="button"
+                    class="vx-fb__chip"
+                    [class.vx-fb__chip--active]="g.logic === op"
+                    (click)="setGroupLogic(g.id, op)"
+                  >
+                    {{ op === 'and' ? 'E' : 'OU' }}
+                  </button>
+                }
               </div>
               <div class="vx-fb__header-actions">
                 <button
@@ -194,7 +190,7 @@ const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
                   (ngModelChange)="patch(c.id, { operator: $event }, g.id)"
                   aria-label="Operador"
                 >
-                  @for (op of operators; track op) {
+                  @for (op of operatorsFor(c.field); track op) {
                     <option [value]="op">{{ operatorLabel(op) }}</option>
                   }
                 </select>
@@ -203,7 +199,7 @@ const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
                   type="text"
                   [ngModel]="c.value"
                   (ngModelChange)="patch(c.id, { value: $event }, g.id)"
-                  placeholder="Valor"
+                  [placeholder]="valuePlaceholder(c.operator)"
                   aria-label="Valor"
                 />
                 <button
@@ -356,21 +352,33 @@ const OPERATOR_LABELS: Record<VxFilterOperator, string> = {
 export class VxFilterBuilderComponent {
   readonly fields = input<VxFilterField[]>([]);
   readonly ariaLabel = input('Filter Builder');
+  /**
+   * Custom filter operations (e.g. `anyof`) with optional
+   * `calculateFilterExpression` converters for DataSource apply.
+   */
+  readonly customOperations = input<VxCustomFilterOperation[]>([]);
+  /** Allowed root/group logic chips. Default: and + or. */
+  readonly groupOperations = input<readonly VxFilterGroupLogic[]>(['and', 'or']);
+  /**
+   * Max nesting under the root. `0` = conditions only; `1` = one nested group
+   * level (default, matches Story 1.3). Deeper values are clamped to 1.
+   */
+  readonly maxGroupLevel = input(1);
   readonly value = model<VxFilterBuilderValue>(emptyFilterBuilderValue());
   /** DataSource-compatible filter (full expression — not first-condition-only). */
   readonly applyFilter = output<VxDataFilter | null>();
   readonly applied = output<VxFilterBuilderValue>();
 
-  readonly operators: VxFilterOperator[] = [
-    'contains',
-    'equals',
-    'startsWith',
-    'gt',
-    'lt',
-  ];
-
   /** Normalized view model so legacy `{ logic, conditions }` bindings stay safe. */
   readonly view = computed(() => normalizeFilterBuilderValue(this.value()));
+
+  readonly allowedGroupOperations = computed(() => {
+    const allowed = this.groupOperations();
+    const list = allowed.length > 0 ? [...allowed] : (['and', 'or'] as VxFilterGroupLogic[]);
+    return list.filter((op): op is VxFilterGroupLogic => op === 'and' || op === 'or');
+  });
+
+  readonly canAddGroup = computed(() => this.maxGroupLevel() > 0);
 
   readonly summary = computed(() => {
     const v = this.view();
@@ -378,15 +386,31 @@ export class VxFilterBuilderComponent {
     return `${v.conditions.length + nested} condição(ões) · ${v.logic.toUpperCase()}`;
   });
 
-  operatorLabel(op: VxFilterOperator): string {
-    return OPERATOR_LABELS[op];
+  operatorsFor(fieldName: string): string[] {
+    const field = this.fields().find((f) => f.field === fieldName);
+    return operatorsForField(field, this.customOperations());
+  }
+
+  operatorLabel(op: string): string {
+    if (op in BUILTIN_OPERATOR_LABELS) {
+      return BUILTIN_OPERATOR_LABELS[op as VxFilterOperator];
+    }
+    return (
+      this.customOperations().find((c) => c.name === op)?.caption ?? op
+    );
+  }
+
+  valuePlaceholder(operator: string): string {
+    return operator === 'anyof' ? 'a, b, c' : 'Valor';
   }
 
   setLogic(logic: VxFilterGroupLogic): void {
+    if (!this.allowedGroupOperations().includes(logic)) return;
     this.commit({ ...normalizeFilterBuilderValue(this.value()), logic });
   }
 
   setGroupLogic(groupId: string, logic: VxFilterGroupLogic): void {
+    if (!this.allowedGroupOperations().includes(logic)) return;
     const v = normalizeFilterBuilderValue(this.value());
     this.commit({
       ...v,
@@ -397,7 +421,7 @@ export class VxFilterBuilderComponent {
   /** Add a condition at the root, or inside a nested group when `groupId` is set. */
   addCondition(groupId?: string | null): void {
     const fields = this.fields();
-    const next = createCondition(fields);
+    const next = createCondition(fields, this.customOperations());
     const v = normalizeFilterBuilderValue(this.value());
     if (!groupId) {
       this.commit({ ...v, conditions: [...v.conditions, next] });
@@ -412,14 +436,18 @@ export class VxFilterBuilderComponent {
   }
 
   /**
-   * Add a nested group under the root (depth 1).
-   * Deeper nesting is intentionally a no-op (NESTED_ONE_LEVEL).
+   * Add a nested group under the root when `maxGroupLevel` > 0.
+   * Deeper nesting is intentionally a no-op.
    */
   addGroup(): void {
+    if (!this.canAddGroup()) return;
     const v = normalizeFilterBuilderValue(this.value());
     this.commit({
       ...v,
-      groups: [...v.groups, createNestedGroup(this.fields())],
+      groups: [
+        ...v.groups,
+        createNestedGroup(this.fields(), this.customOperations()),
+      ],
     });
   }
 
@@ -494,7 +522,7 @@ export class VxFilterBuilderComponent {
   apply(): void {
     const v = normalizeFilterBuilderValue(this.value());
     this.applied.emit(v);
-    this.applyFilter.emit(toDataFilter(v));
+    this.applyFilter.emit(toDataFilter(v, this.customOperations()));
   }
 
   /** Stable summary label for toolbar / demos. */

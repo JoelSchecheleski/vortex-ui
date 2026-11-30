@@ -19,7 +19,10 @@ import {
   VORTEX_THEMES,
   VORTEX_THEME_LABELS,
   isCompoundFilter,
+  anyOfFilterExpression,
+  type VxCustomFilterOperation,
   type VxDataFilter,
+  type VxFilterField,
   VxTabsComponent,
   VxTabPanelComponent,
   VxDrawerComponent,
@@ -310,6 +313,7 @@ import {
               @switch (selectedId()) {
                 @case ('datasource-array') {
                   <div class="gallery__stack">
+                    <pre class="gallery__inline-code" aria-label="Exemplo VxArrayDataSource">{{ arraySourceExample }}</pre>
                     <div class="gallery__row">
                       <vx-button size="sm" (click)="setArrayDemoMode('ready')">Ready</vx-button>
                       <vx-button size="sm" variant="secondary" (click)="setArrayDemoMode('empty')">
@@ -337,6 +341,16 @@ import {
                 }
                 @case ('grid-overview') {
                   <vx-data-grid [columns]="columns" [data]="rows" [rowHeight]="36" />
+                }
+                @case ('grid-filter-panel') {
+                  <vx-data-grid
+                    [columns]="columns"
+                    [data]="rows"
+                    [filterPanelVisible]="true"
+                    [filterFields]="filterFields"
+                    [rowHeight]="36"
+                    [virtualScroll]="false"
+                  />
                 }
                 @case ('grid-remote') {
                   <vx-data-grid
@@ -396,6 +410,19 @@ import {
                       (valueChange)="nestedFilterValue.set($event)"
                       (applyFilter)="onFilterApply($event)"
                     />
+                    <vx-data-grid #grid [columns]="columns" [data]="rows" [rowHeight]="36" [virtualScroll]="false" />
+                  </div>
+                }
+                @case ('filter-builder-customization') {
+                  <div class="gallery__stack">
+                    <vx-filter-builder
+                      [fields]="customFilterFields"
+                      [customOperations]="customFilterOps"
+                      [groupOperations]="['and', 'or']"
+                      [maxGroupLevel]="1"
+                      (applyFilter)="onCustomFilterApply($event)"
+                    />
+                    <pre class="gallery__inline-code" aria-label="Expressão DataSource">{{ customFilterExpr() }}</pre>
                     <vx-data-grid #grid [columns]="columns" [data]="rows" [rowHeight]="36" [virtualScroll]="false" />
                   </div>
                 }
@@ -971,12 +998,30 @@ import {
       .gallery__preview[data-demo='drawer'],
       .gallery__preview[data-demo='splitter'],
       .gallery__preview[data-demo='filter-builder'],
+      .gallery__preview[data-demo='filter-builder-nested'],
+      .gallery__preview[data-demo='filter-builder-customization'],
+      .gallery__preview[data-demo='datasource-array'],
       .gallery__preview[data-demo='pivot-grid'],
       .gallery__preview[data-demo='chat'] {
         display: flex;
         flex-direction: column;
         height: calc(100vh - 180px);
         min-height: 480px;
+      }
+
+      .gallery__inline-code {
+        margin: 0;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--vx-color-border);
+        border-radius: var(--vx-radius-md);
+        background: var(--vx-color-bg-subtle);
+        color: var(--vx-color-text);
+        font-family: var(--vx-font-mono, ui-monospace, monospace);
+        font-size: 0.78rem;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+        flex-shrink: 0;
       }
 
       .gallery__chat {
@@ -1169,6 +1214,12 @@ export class AppComponent {
   readonly remoteSource = remoteSource;
   readonly arraySource = arraySource;
   readonly emptyArraySource = emptyArraySource;
+  readonly arraySourceExample = `import { VxArrayDataSource } from 'vortex-ui/grid';
+
+readonly arraySource = new VxArrayDataSource(rows, { keyExpr: 'id' });
+
+// grid: [dataSource]="arraySource"
+// load({ skip, take, sort, filter, group }) → { data, totalCount }`;
   readonly arrayDemoMode = signal<'ready' | 'empty' | 'loading'>('ready');
   readonly arrayLoadSample = signal<string>('');
   readonly activeArraySource = computed(() =>
@@ -1183,6 +1234,36 @@ export class AppComponent {
   });
   readonly listItems = listItems;
   readonly filterFields = filterFields;
+  readonly customFilterFields: VxFilterField[] = [
+    {
+      field: 'product',
+      label: 'Produto',
+      filterOperations: ['equals', 'anyof', 'contains'],
+    },
+    {
+      field: 'region',
+      label: 'Região',
+      filterOperations: ['equals', 'anyof', 'startsWith'],
+    },
+    {
+      field: 'sector',
+      label: 'Setor',
+      filterOperations: ['equals', 'contains'],
+    },
+    {
+      field: 'saleAmount',
+      label: 'Valor',
+      filterOperations: ['equals', 'gt', 'lt'],
+    },
+  ];
+  readonly customFilterOps: VxCustomFilterOperation[] = [
+    {
+      name: 'anyof',
+      caption: 'qualquer de',
+      calculateFilterExpression: anyOfFilterExpression,
+    },
+  ];
+  readonly customFilterExpr = signal('null // aplique um filtro para ver a expressão DataSource');
   readonly nestedFilterValue = signal(structuredClone(nestedFilterBuilderValue));
   readonly treeListItems = treeListItems;
   readonly treeListColumns = treeListColumns;
@@ -1289,6 +1370,7 @@ export class AppComponent {
 
   selectDemo(id: string): void {
     this.selectedId.set(id);
+    this.codeOpen.set(true);
     this.navOpen.set(false);
     const found = findDemo(id);
     if (found) {
@@ -1376,6 +1458,13 @@ export class AppComponent {
       return;
     }
     this.toast.info(`Filtro: ${filter.field} ${filter.operator ?? 'contains'} ${filter.value}`);
+  }
+
+  onCustomFilterApply(filter: VxDataFilter | null): void {
+    this.customFilterExpr.set(
+      filter ? JSON.stringify(filter, null, 2) : 'null // filtro limpo'
+    );
+    this.onFilterApply(filter);
   }
 
   onChatSend(text: string): void {

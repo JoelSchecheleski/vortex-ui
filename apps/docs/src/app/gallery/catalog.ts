@@ -104,12 +104,20 @@ import { VortexMockAIIntegration } from 'vortex-ui/ai';`,
   [dataSource]="arraySource"
   [rowHeight]="36"
 />`,
-              ts: `import { VxArrayDataSource } from 'vortex-ui';
+              ts: `import { VxArrayDataSource, VxDataGridComponent } from 'vortex-ui/grid';
+
+const rows = [ /* id, product, saleAmount, region, … */ ];
 
 readonly arraySource = new VxArrayDataSource(rows, { keyExpr: 'id' });
 
-// load({ skip, take, sort, filter, group })
-// → { data, totalCount } com chaves estáveis via keyOf`,
+// Client load — sort / filter / group / skip / take
+const page = arraySource.load({
+  skip: 0,
+  take: 5,
+  sort: { field: 'saleAmount', direction: 'desc' },
+  filter: { field: 'region', value: 'Europa', operator: 'equals' },
+});
+// page.data · page.totalCount · arraySource.keyOf(row)`,
             },
           },
         ],
@@ -130,7 +138,7 @@ readonly arraySource = new VxArrayDataSource(rows, { keyExpr: 'id' });
   [rowHeight]="36"
   [virtualScroll]="true"
 />`,
-              ts: `import { VxDataGridComponent, VxColumnDef } from 'vortex-ui';
+              ts: `import { VxDataGridComponent, VxColumnDef } from 'vortex-ui/grid';
 
 readonly columns: VxColumnDef[] = [
   { field: 'id', header: 'ID', sortable: true },
@@ -139,6 +147,27 @@ readonly columns: VxColumnDef[] = [
 ];
 
 readonly rows = [ /* ... */ ];`,
+            },
+          },
+          {
+            id: 'grid-filter-panel',
+            title: 'Filter Panel',
+            badge: 'New',
+            description:
+              'Demo 010 — painel integrado com FilterBuilder (Apply/Clear + toggle Filtro ativo).',
+            code: {
+              html: `<vx-data-grid
+  [columns]="columns"
+  [data]="rows"
+  [filterPanelVisible]="true"
+  [filterFields]="fields"
+/>`,
+              ts: `import { VxDataGridComponent, type VxFilterField } from 'vortex-ui/grid';
+
+readonly fields: VxFilterField[] = [
+  { field: 'product', label: 'Produto' },
+  { field: 'region', label: 'Região' },
+];`,
             },
           },
           {
@@ -297,6 +326,33 @@ readonly nestedFilterValue = {
     ],
   }],
 };`,
+            },
+          },
+          {
+            id: 'filter-builder-customization',
+            title: 'Customization',
+            badge: 'New',
+            description:
+              'Demo 145 — customOperations (anyof), filterOperations por campo, groupOperations e maxGroupLevel.',
+            code: {
+              html: `<vx-filter-builder
+  [fields]="fields"
+  [customOperations]="customOps"
+  [groupOperations]="['and', 'or']"
+  [maxGroupLevel]="1"
+  (applyFilter)="onApply($event)"
+/>`,
+              ts: `import {
+  VxFilterBuilderComponent,
+  anyOfFilterExpression,
+  type VxCustomFilterOperation,
+} from 'vortex-ui/grid';
+
+const customOps: VxCustomFilterOperation[] = [{
+  name: 'anyof',
+  caption: 'qualquer de',
+  calculateFilterExpression: anyOfFilterExpression,
+}];`,
             },
           },
         ],

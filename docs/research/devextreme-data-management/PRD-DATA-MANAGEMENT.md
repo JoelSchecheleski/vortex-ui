@@ -279,7 +279,7 @@
 
 #### 010. Painel de filtro / Filter Panel
 
-- **Status Vortex:** TODO
+- **Status Vortex:** M1
 - **Slug DX:** `FilterPanel`
 - **URL:** https://js.devexpress.com/Angular/Demos/WidgetsGallery/Demo/DataGrid/FilterPanel/FluentBlueLight/
 - **Imagem:** `images/010-DataGrid-FilterPanel.png`
@@ -303,10 +303,10 @@
 
 **Critérios de aceite Vortex (preencher na implementação):**
 
-- [ ] Paridade de interação principal da demo
-- [ ] API Signals documentada (`input`/`model`/`output`)
+- [x] Paridade de interação principal da demo
+- [x] API Signals documentada (`input`/`model`/`output`)
 - [ ] Tema Fluent Light + Fluent Green sem regressão visual
-- [ ] Storybook / Widgets Gallery Vortex com caso equivalente
+- [x] Storybook / Widgets Gallery Vortex com caso equivalente
 
 #### 011. Filtro de cabeçalho de coluna / Column Header Filter
 
@@ -4148,7 +4148,7 @@
 
 #### 145. Personalização / Customization
 
-- **Status Vortex:** TODO
+- **Status Vortex:** M1
 - **Slug DX:** `Customization`
 - **URL:** https://js.devexpress.com/Angular/Demos/WidgetsGallery/Demo/FilterBuilder/Customization/FluentBlueLight/
 - **Imagem:** `images/145-FilterBuilder-Customization.png`
@@ -4167,10 +4167,10 @@
 
 **Critérios de aceite Vortex (preencher na implementação):**
 
-- [ ] Paridade de interação principal da demo
-- [ ] API Signals documentada (`input`/`model`/`output`)
+- [x] Paridade de interação principal da demo
+- [x] API Signals documentada (`input`/`model`/`output`)
 - [ ] Tema Fluent Light + Fluent Green sem regressão visual
-- [ ] Storybook / Widgets Gallery Vortex com caso equivalente
+- [x] Storybook / Widgets Gallery Vortex com caso equivalente
 
 ## 3. Próximos passos recomendados para a IA
 

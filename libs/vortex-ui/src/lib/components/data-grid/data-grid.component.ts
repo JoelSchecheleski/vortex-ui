@@ -26,6 +26,12 @@ import {
 } from './data-source';
 import { exportRowsToCsv } from './export-csv';
 import {
+  VxFilterBuilderComponent,
+  emptyFilterBuilderValue,
+  type VxFilterBuilderValue,
+  type VxFilterField,
+} from '../filter-builder/filter-builder.component';
+import {
   VortexAICommand,
   VortexAIConfig,
   VortexAIIntegration,
@@ -121,7 +127,13 @@ export interface VxGroupRow {
 @Component({
   selector: 'vx-data-grid',
   standalone: true,
-  imports: [DecimalPipe, NgStyle, VxAIAssistantDialogComponent, VxAIPromptEditorComponent],
+  imports: [
+    DecimalPipe,
+    NgStyle,
+    VxFilterBuilderComponent,
+    VxAIAssistantDialogComponent,
+    VxAIPromptEditorComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -305,6 +317,39 @@ export interface VxGroupRow {
         }
       </div>
 
+      @if (filterPanelVisible()) {
+        <div class="vx-grid__filter-panel" role="region" aria-label="Painel de filtro">
+          <label class="vx-grid__filter-panel-enable">
+            <input
+              type="checkbox"
+              [checked]="filterPanelEnabled()"
+              (change)="onFilterPanelEnabledChange($event)"
+            />
+            Filtro ativo
+          </label>
+          <button
+            type="button"
+            class="vx-grid__filter-panel-expr"
+            (click)="openFilterPanelBuilder()"
+          >
+            @if (activeFilter(); as f) {
+              {{ filterLabel(f) }}
+            } @else {
+              Criar filtro
+            }
+          </button>
+          @if (activeFilter()) {
+            <button
+              type="button"
+              class="vx-grid__filter-panel-clear"
+              (click)="clearFilterFromPanel()"
+            >
+              Limpar
+            </button>
+          }
+        </div>
+      }
+
       <div class="vx-grid__footer">
         <span>
           {{ totalRows() | number }} registros
@@ -318,6 +363,35 @@ export interface VxGroupRow {
         }
       </div>
     </div>
+
+    @if (filterPanelOpen()) {
+      <div
+        class="vx-grid__filter-builder-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Construtor de filtros"
+      >
+        <div class="vx-grid__filter-builder-sheet">
+          <header class="vx-grid__filter-builder-sheet-header">
+            <span>Construtor de filtros</span>
+            <button
+              type="button"
+              class="vx-grid__filter-builder-close"
+              aria-label="Fechar"
+              (click)="closeFilterPanelBuilder()"
+            >
+              ✕
+            </button>
+          </header>
+          <vx-filter-builder
+            [fields]="resolvedFilterFields()"
+            [value]="filterBuilderValue()"
+            (valueChange)="filterBuilderValue.set($event)"
+            (applyFilter)="onFilterPanelApply($event)"
+          />
+        </div>
+      </div>
+    }
 
     @if (aiEnabled()) {
       <vx-ai-assistant-dialog
@@ -693,6 +767,101 @@ export interface VxGroupRow {
       height: 200px;
       color: var(--vx-color-text-muted);
     }
+
+    .vx-grid__filter-panel {
+      display: flex;
+      align-items: center;
+      gap: var(--vx-space-2);
+      padding: var(--vx-space-2) var(--vx-space-3);
+      border-top: 1px solid var(--vx-grid-border);
+      background: var(--vx-color-bg-subtle);
+      flex-shrink: 0;
+      min-height: 2.5rem;
+      box-sizing: border-box;
+    }
+
+    .vx-grid__filter-panel-enable {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--vx-space-1);
+      font-size: var(--vx-font-size-xs);
+      color: var(--vx-color-text-secondary);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .vx-grid__filter-panel-expr {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      border: 1px dashed var(--vx-color-border-strong);
+      background: var(--vx-color-surface);
+      color: var(--vx-color-primary);
+      border-radius: var(--vx-radius-md);
+      font: inherit;
+      font-size: var(--vx-font-size-sm);
+      padding: 0.35rem 0.7rem;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .vx-grid__filter-panel-expr:hover,
+    .vx-grid__filter-panel-expr:focus-visible {
+      border-style: solid;
+      border-color: var(--vx-color-border-focus);
+      outline: none;
+      box-shadow: var(--vx-focus-ring);
+    }
+
+    .vx-grid__filter-panel-clear,
+    .vx-grid__filter-builder-close {
+      border: 1px solid var(--vx-color-border);
+      background: var(--vx-color-bg-elevated);
+      color: var(--vx-color-text);
+      border-radius: var(--vx-radius-md);
+      font: inherit;
+      font-size: var(--vx-font-size-sm);
+      cursor: pointer;
+      padding: 0.35rem 0.7rem;
+    }
+
+    .vx-grid__filter-builder-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: var(--vx-space-3);
+      box-sizing: border-box;
+      background: color-mix(in srgb, var(--vx-color-text) 28%, transparent);
+    }
+
+    .vx-grid__filter-builder-sheet {
+      width: min(100%, 42rem);
+      max-height: min(90%, 28rem);
+      overflow: auto;
+      border-radius: var(--vx-radius-md);
+      background: var(--vx-color-surface);
+      box-shadow: var(--vx-shadow-lg, 0 12px 40px color-mix(in srgb, var(--vx-color-text) 24%, transparent));
+      display: flex;
+      flex-direction: column;
+      gap: var(--vx-space-2);
+      padding: var(--vx-space-3);
+      box-sizing: border-box;
+    }
+
+    .vx-grid__filter-builder-sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--vx-space-2);
+      font-size: var(--vx-font-size-sm);
+      font-weight: var(--vx-font-weight-semibold);
+      color: var(--vx-color-text);
+    }
   `,
 })
 export class VxDataGridComponent<T = unknown> {
@@ -719,6 +888,16 @@ export class VxDataGridComponent<T = unknown> {
   /** Habilita edição inline (duplo clique). */
   readonly editable = input(false);
   readonly exportEnabled = input(true);
+  /**
+   * Shows the integrated Filter Panel (bottom bar + FilterBuilder overlay).
+   * Parity: DataGrid Filter Panel demo 010.
+   */
+  readonly filterPanelVisible = input(false);
+  /**
+   * Fields for the integrated FilterBuilder. When empty, derived from `columns`
+   * (non-AI fields; `header` used as label).
+   */
+  readonly filterFields = input<VxFilterField[]>([]);
   /** Campo de agrupamento (client-side). */
   readonly groupBy = model<string | null>(null);
 
@@ -752,6 +931,27 @@ export class VxDataGridComponent<T = unknown> {
   readonly activeFilter = computed(() => {
     const f = this.filter();
     return hasActiveFilter(f) ? f : null;
+  });
+  /** Panel enable checkbox — suspends filtering without clearing the expression. */
+  readonly filterPanelEnabled = signal(true);
+  readonly filterPanelOpen = signal(false);
+  readonly filterBuilderValue = signal<VxFilterBuilderValue>(
+    emptyFilterBuilderValue()
+  );
+  readonly resolvedFilterFields = computed<VxFilterField[]>(() => {
+    const explicit = this.filterFields();
+    if (explicit.length > 0) return explicit;
+    return this.columns()
+      .filter((c) => c.type !== 'ai' && c.field)
+      .map((c) => ({ field: c.field, label: c.header || c.field }));
+  });
+  /**
+   * Filter actually applied to rows. When the panel is visible and disabled,
+   * expression is kept but rows are unfiltered.
+   */
+  readonly effectiveFilter = computed(() => {
+    if (this.filterPanelVisible() && !this.filterPanelEnabled()) return null;
+    return this.filter();
   });
   readonly selected = signal<Set<unknown>>(new Set());
   readonly scrollTop = signal(0);
@@ -848,7 +1048,7 @@ export class VxDataGridComponent<T = unknown> {
 
   private readonly filteredClientRows = computed(() => {
     const rows = this.data() as Record<string, unknown>[];
-    const filter = this.filter();
+    const filter = this.effectiveFilter();
     const sort = this.sort();
     let next = rows;
     if (hasActiveFilter(filter)) {
@@ -906,6 +1106,8 @@ export class VxDataGridComponent<T = unknown> {
       this.dataSource();
       this.sort();
       this.filter();
+      this.filterPanelVisible();
+      this.filterPanelEnabled();
       this.groupBy();
       this.collapsedGroups();
       this.rowHeight();
@@ -992,7 +1194,7 @@ export class VxDataGridComponent<T = unknown> {
     const rows = this.displayRows();
     const total = rows.length;
     const { start, take } = this.computeRange(total);
-    const key = `${start}:${take}:${this.sort()?.field ?? ''}:${filterCacheKey(this.filter())}`;
+    const key = `${start}:${take}:${this.sort()?.field ?? ''}:${filterCacheKey(this.effectiveFilter())}`;
     if (!force && key === this.lastClientKey) return;
     this.lastClientKey = key;
     this.startIndex.set(start);
@@ -1006,7 +1208,7 @@ export class VxDataGridComponent<T = unknown> {
     force: boolean
   ): Promise<void> {
     const sort = this.sort();
-    const filter = this.filter();
+    const filter = this.effectiveFilter();
     const key = `${skip}:${take}:${sort?.field ?? ''}:${sort?.direction ?? ''}:${filterCacheKey(filter)}`;
     if (!force && key === this.lastRemoteKey) return;
 
@@ -1092,6 +1294,35 @@ export class VxDataGridComponent<T = unknown> {
   setFilter(next: VxDataFilter | null): void {
     this.filter.set(next);
     this.filterChange.emit(next);
+  }
+
+  openFilterPanelBuilder(): void {
+    if (!this.filterPanelVisible()) return;
+    this.filterPanelOpen.set(true);
+  }
+
+  closeFilterPanelBuilder(): void {
+    this.filterPanelOpen.set(false);
+  }
+
+  onFilterPanelEnabledChange(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.filterPanelEnabled.set(checked);
+  }
+
+  onFilterPanelApply(next: VxDataFilter | null): void {
+    this.setFilter(next);
+    if (next == null) {
+      this.filterBuilderValue.set(emptyFilterBuilderValue());
+    }
+    this.filterPanelEnabled.set(true);
+    this.filterPanelOpen.set(false);
+  }
+
+  clearFilterFromPanel(): void {
+    this.clearFilter();
+    this.filterBuilderValue.set(emptyFilterBuilderValue());
+    this.filterPanelOpen.set(false);
   }
 
   filterLabel(filter: VxDataFilter): string {
