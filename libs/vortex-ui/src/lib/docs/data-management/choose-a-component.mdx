@@ -1,0 +1,47 @@
+{/* Data Management — Choose a component + packaging */}
+
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Data Management/_Docs/Choose-a-Component" />
+
+# Choose a Data Management component
+
+Pick the widget that matches the shape of your data and the interaction users need.
+Guidance mirrors VortexUI-PRD §5.1 and the DevExtreme “Choose a Data Management Component” decision.
+
+| Component | Use when | Signals / notes |
+|-----------|----------|-----------------|
+| **`vx-data-grid`** | Flat rows, master-detail, professional workspace (sort, filter, edit, group) | Local array or `VxDataSource`; Filter Panel via `filterPanelVisible` |
+| **`vx-tree-list`** | Hierarchical / self-referential trees | Same filter language later; hierarchy-first |
+| **`vx-card-view`** | Responsive card layouts instead of dense tables | Field-oriented cards |
+| **`vx-pivot-grid`** | OLAP-style aggregation, field chooser, drill-down | Pivot + field chooser family |
+| **`vx-filter-builder`** | Standalone or integrated filter expressions | Shared `VxDataFilter` with DataGrid / later panels |
+
+## Packaging & imports
+
+Prefer the **secondary entry** so unused Vortex families stay out of the bundle:
+
+```ts
+// Data Management family (grid + filter + local DataSource)
+import {
+  VxDataGridComponent,
+  VxFilterBuilderComponent,
+  VxArrayDataSource,
+} from 'vortex-ui/grid';
+
+// AI Bridge (opt-in) — separate entry
+import type { VortexAIIntegration } from 'vortex-ui/ai';
+```
+
+| Entry | Contents |
+|-------|----------|
+| `vortex-ui` | Full public barrel (all widgets) |
+| `vortex-ui/grid` | DataGrid, FilterBuilder, Array/Remote DataSource helpers |
+| `vortex-ui/ai` | AI Assistant / prompt editor / types |
+
+AI features on DataGrid remain **opt-in** (`ai` input default off). Do not put AI in the `grid` mental model — keep it on `vortex-ui/ai`.
+
+## Storybook map
+
+Parity demos live under `Data Management/{Widget}/{NNN}-{Slug}`.
+Convention docs: `Data Management/_Docs/Storybook-PRD-Tracking`.

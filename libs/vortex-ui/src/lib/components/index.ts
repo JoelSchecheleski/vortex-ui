@@ -22,12 +22,15 @@ export * from './tree-view/tree-view.component';
 export * from './splitter/splitter.component';
 export { VxFilterBuilderComponent } from './filter-builder/filter-builder.component';
 export {
+  anyOfFilterExpression,
   emptyFilterBuilderValue,
+  operatorsForField,
   toDataFilter,
   createCondition,
   createNestedGroup,
 } from './filter-builder/filter-builder.model';
 export type {
+  VxCustomFilterOperation,
   VxFilterField,
   VxFilterCondition,
   VxFilterGroupLogic,

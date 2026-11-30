@@ -14,9 +14,12 @@ import {
 } from '../data-grid/data-source';
 import { VxFilterBuilderComponent } from './filter-builder.component';
 import {
+  anyOfFilterExpression,
   createNestedGroup,
   emptyFilterBuilderValue,
+  operatorsForField,
   toDataFilter,
+  type VxCustomFilterOperation,
   type VxFilterBuilderValue,
   type VxFilterCondition,
   type VxFilterField,
@@ -283,5 +286,89 @@ describe('FilterBuilder toDataFilter + DataSource round-trip', () => {
 
     expect(loadIds(filter).sort()).toEqual([2, 4, 5]);
     expect(createNestedGroup(fields)).not.toHaveProperty('groups');
+  });
+
+  it('custom anyof converts via calculateFilterExpression', () => {
+    const custom: VxCustomFilterOperation[] = [
+      {
+        name: 'anyof',
+        caption: 'qualquer de',
+        calculateFilterExpression: anyOfFilterExpression,
+      },
+    ];
+    const model: VxFilterBuilderValue = {
+      logic: 'and',
+      conditions: [
+        cond({
+          field: 'product',
+          operator: 'anyof',
+          value: 'SolarMax, VoltEdge',
+        }),
+      ],
+      groups: [],
+    };
+    const filter = toDataFilter(model, custom);
+    expect(filter).toEqual({
+      logic: 'or',
+      filters: [
+        { field: 'product', value: 'SolarMax', operator: 'equals' },
+        { field: 'product', value: 'VoltEdge', operator: 'equals' },
+      ],
+    });
+    expect(loadIds(filter).sort()).toEqual([1, 3, 4]);
+  });
+
+  it('operatorsForField respects per-field filterOperations', () => {
+    const custom: VxCustomFilterOperation[] = [
+      { name: 'anyof', caption: 'qualquer de' },
+    ];
+    expect(
+      operatorsForField(
+        { field: 'product', label: 'Produto', filterOperations: ['equals', 'anyof'] },
+        custom
+      )
+    ).toEqual(['equals', 'anyof']);
+  });
+});
+
+describe('VxFilterBuilderComponent customization inputs', () => {
+  it('addGroup no-ops when canAddGroup is false; apply uses customOperations', () => {
+    // Vitest harness cannot setInput() on signal inputs (NG0303) — stub callables.
+    const c = createBuilder();
+    Object.defineProperty(c, 'canAddGroup', { value: () => false });
+    Object.defineProperty(c, 'fields', { value: () => fields });
+    Object.defineProperty(c, 'customOperations', {
+      value: () =>
+        [
+          {
+            name: 'anyof',
+            caption: 'qualquer de',
+            calculateFilterExpression: anyOfFilterExpression,
+          },
+        ] satisfies VxCustomFilterOperation[],
+    });
+
+    c.addGroup();
+    expect(c.value().groups).toHaveLength(0);
+
+    c.addCondition();
+    const id = c.value().conditions[0]!.id;
+    c.patch(id, {
+      field: 'product',
+      operator: 'anyof',
+      value: 'EcoCharge, VoltEdge',
+    });
+
+    const filters: Array<VxDataFilter | null> = [];
+    c.applyFilter.subscribe((v) => filters.push(v));
+    c.apply();
+    expect(filters[0]).toEqual({
+      logic: 'or',
+      filters: [
+        { field: 'product', value: 'EcoCharge', operator: 'equals' },
+        { field: 'product', value: 'VoltEdge', operator: 'equals' },
+      ],
+    });
+    expect(loadIds(filters[0]!).sort()).toEqual([2, 3, 5]);
   });
 });

@@ -39,6 +39,12 @@
       "vortex-ui/ai": [
         "libs/vortex-ui/ai/src/index.ts"
       ],
+      "vortex-ui/grid": [
+        "libs/vortex-ui/grid/src/index.ts"
+      ],
+      "@vortex-ui/grid": [
+        "libs/vortex-ui/grid/src/index.ts"
+      ],
       "vortex-ui/icons/fluent-full": [
         "libs/vortex-ui/icons/fluent-full/src/index.ts"
       ]
